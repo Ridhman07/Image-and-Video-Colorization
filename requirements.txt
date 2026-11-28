@@ -1,7 +1,5 @@
+
 numpy
-opencv-python
+opencv-python-headless
 streamlit
 pillow
-openvino
-opencv-python-headless
-gdown
