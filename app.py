@@ -3,6 +3,7 @@ import cv2
 import streamlit as st
 from PIL import Image
 import os
+import urllib.request
 from io import BytesIO
 from video_colorizer import colorize_video  # Import the video colorizer function
 from enhancements import apply_style_transfer # Import enhancement functions
@@ -14,25 +15,47 @@ def resize_image(img, max_dim=512):
         img = cv2.resize(img, (int(width * scaling_factor), int(height * scaling_factor)))
     return img
 
+
 def load_model(prototxt, model, points):
+    model_url = "https://huggingface.co/Ridhman15/image-video-colorization-model/resolve/main/colorization_release_v2.caffemodel"
+
+    if not os.path.exists(model):
+        try:
+            os.makedirs(os.path.dirname(model), exist_ok=True)
+            st.info("Downloading AI model. Please wait...")
+            urllib.request.urlretrieve(model_url, model)
+            st.success("AI model downloaded successfully!")
+        except Exception as e:
+            st.error(f"Model download failed: {e}")
+            return None
+
     if not os.path.exists(prototxt):
         st.error(f"Prototxt file not found: {prototxt}")
         return None
+
     if not os.path.exists(model):
         st.error(f"Caffe model file not found: {model}")
         return None
+
     if not os.path.exists(points):
         st.error(f"Points file not found: {points}")
         return None
 
-    net = cv2.dnn.readNetFromCaffe(prototxt, model)
-    pts = np.load(points)
-    class8 = net.getLayerId("class8_ab")
-    conv8 = net.getLayerId("conv8_313_rh")
-    pts = pts.transpose().reshape(2, 313, 1, 1)
-    net.getLayer(class8).blobs = [pts.astype("float32")]
-    net.getLayer(conv8).blobs = [np.full([1, 313], 2.606, dtype="float32")]
-    return net
+    try:
+        net = cv2.dnn.readNetFromCaffe(prototxt, model)
+        pts = np.load(points)
+        class8 = net.getLayerId("class8_ab")
+        conv8 = net.getLayerId("conv8_313_rh")
+        pts = pts.transpose().reshape(2, 313, 1, 1)
+        net.getLayer(class8).blobs = [pts.astype("float32")]
+        net.getLayer(conv8).blobs = [
+            np.full([1, 313], 2.606, dtype="float32")
+        ]
+        return net
+    except Exception as e:
+        st.error(f"Model loading failed: {e}")
+        return None
+
 
 def colorizer(img, net, upsample_method=cv2.INTER_CUBIC):
     # Ensure input image has 3 channels (convert grayscale to RGB)
