@@ -1,3 +1,5 @@
+import os
+import urllib.request
 import cv2
 import numpy as np
 from typing import Optional
@@ -18,26 +20,53 @@ class VideoColorizer:
         }
         self.current_net = None
         
-    def load_model(self, model_type: str = 'standard'):
-        """Load the specified colorization model."""
-        model_config = self.models.get(model_type.lower(), self.models['standard'])
-        
+
+def load_model(self, model_type: str = 'standard'):
+    """Load the specified colorization model."""
+
+    model_config = self.models.get(
+        model_type.lower(), self.models['standard']
+    )
+
+    # Fall back to standard if artistic model is unavailable
+    if not os.path.exists(model_config['model']):
+        model_config = self.models['standard']
+
+    model_path = model_config['model']
+
+    # Download standard model if missing
+    if not os.path.exists(model_path):
+        model_url = "https://huggingface.co/Ridhman15/image-video-colorization-model/resolve/main/colorization_release_v2.caffemodel"
+
         try:
-            net = cv2.dnn.readNetFromCaffe(model_config['prototxt'], model_config['model'])
-            pts = np.load(model_config['points'])
-            
-            # Set up network points
-            pts = pts.transpose().reshape(2, 313, 1, 1)
-            class8 = net.getLayerId("class8_ab")
-            conv8 = net.getLayerId("conv8_313_rh")
-            net.getLayer(class8).blobs = [pts.astype("float32")]
-            net.getLayer(conv8).blobs = [np.full([1, 313], 2.606, dtype="float32")]
-            
-            self.current_net = net
-            return True
+            os.makedirs(os.path.dirname(model_path), exist_ok=True)
+            urllib.request.urlretrieve(model_url, model_path)
         except Exception as e:
-            print(f"Error loading model: {e}")
+            print(f"Model download failed: {e}")
             return False
+
+    try:
+        net = cv2.dnn.readNetFromCaffe(
+            model_config['prototxt'], model_path
+        )
+
+        pts = np.load(model_config['points'])
+        pts = pts.transpose().reshape(2, 313, 1, 1)
+
+        class8 = net.getLayerId("class8_ab")
+        conv8 = net.getLayerId("conv8_313_rh")
+
+        net.getLayer(class8).blobs = [pts.astype("float32")]
+        net.getLayer(conv8).blobs = [
+            np.full([1, 313], 2.606, dtype="float32")
+        ]
+
+        self.current_net = net
+        return True
+
+    except Exception as e:
+        print(f"Error loading model: {e}")
+        return False
 
     def enhance_details(self, frame: np.ndarray, amount: float = 0.5) -> np.ndarray:
         """Enhance details in the frame using unsharp mask."""
